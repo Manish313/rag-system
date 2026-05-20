@@ -1,0 +1,7 @@
+venv/
+.env/
+.env
+faiss_index/
+processed_files.txt
+chunk_hashes.txt
+data/

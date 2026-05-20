@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AI/ML Research Papers</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Subtle animations for messages */
+    @keyframes fadeInScale {
+      from { opacity: 0; transform: translateY(10px) scale(0.95);}
+      to { opacity: 1; transform: translateY(0) scale(1);}
+    }
+    .animate-fadeIn { animation: fadeInScale 0.5s ease-in-out; }
+
+    /* Scrollbar styling for sidebar and chat */
+    #sessions::-webkit-scrollbar,
+    #chat::-webkit-scrollbar {
+      width: 8px;
+    }
+    #sessions::-webkit-scrollbar-thumb,
+    #chat::-webkit-scrollbar-thumb {
+      background-color: rgba(120, 120, 120, 0.3);
+    }
+  </style>
+</head>
+
+<body class="bg-gray-50 h-screen flex overflow-hidden">
+
+  <!-- Sidebar -->
+  <aside class="w-72 bg-gray-900 text-white flex flex-col transition-all duration-300">
+    <div class="flex items-center justify-between p-4 border-b border-gray-800">
+      <span class="text-2xl font-bold">AI/ML Research</span>
+    </div>
+
+    <div class="p-4 flex justify-between items-center border-b border-gray-800">
+      <span class="text-gray-400 text-sm uppercase">Sessions</span>
+      <button onclick="newChat()" class="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded">New</button>
+    </div>
+
+    <div id="sessions" class="flex-1 overflow-y-auto p-2 space-y-2">
+      <!-- Sessions dynamically loaded -->
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <!-- Chat + Input Wrapper -->
+  <div class="flex-1 flex flex-col items-center bg-gray-50 min-h-0">
+
+    <!-- Chat Area -->
+    <div id="chat" class="flex-1 w-full max-w-6xl p-6 overflow-y-auto space-y-4 min-h-0">
+      <!-- Messages appear here -->
+    </div>
+
+    <!-- Input Area -->
+    <div class="w-full max-w-6xl p-4 bg-white border-t flex gap-2 sticky bottom-0 shadow-inner">
+      <input 
+          id="input"
+          class="flex-1 border rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          placeholder="Ask anything about research papers..."
+          onkeydown="checkEnter(event)"
+      />
+      <button 
+        onclick="sendMessage()"
+        class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 rounded-xl font-semibold"
+      >
+        Send
+      </button>
+    </div>
+
+  </div>
+
+<script>
+let sessionId = localStorage.getItem("session_id");
+
+if (!sessionId) {
+  sessionId = "session-" + Math.random().toString(36).substring(2, 10);
+  localStorage.setItem("session_id", sessionId);
+}
+const chat = document.getElementById("chat");
+
+function checkEnter(event) {
+  if (event.key === "Enter") sendMessage();
+}
+
+function addMessage(role, text, meta=null) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "flex flex-col w-full";
+
+  /* ---------------- MESSAGE ---------------- */
+  const align = document.createElement("div");
+  align.className = role === "user"
+    ? "flex justify-end w-full"
+    : "flex justify-start w-full";
+
+  const bubble = document.createElement("div");
+  bubble.className = `
+    max-w-2xl px-5 py-4 rounded-2xl shadow-sm
+    transition-all duration-300 opacity-0 translate-y-3
+    ${role === "user"
+      ? "bg-indigo-600 text-white"
+      : "bg-white/80 backdrop-blur border border-gray-200"}
+  `;
+  bubble.innerText = text;
+
+  align.appendChild(bubble);
+  wrapper.appendChild(align);
+
+  setTimeout(() => {
+    bubble.classList.remove("opacity-0","translate-y-3");
+  }, 30);
+
+  /* ---------------- COLLAPSIBLE BLOCK ---------------- */
+
+  const ragas = meta?.ragas || meta?.rag?.ragas;
+  const deepeval = meta?.deepeval || meta?.rag?.deepeval;
+  const llm_judge = meta?.llm_judge || meta?.rag?.llm_judge;
+  const contexts = meta?.contexts || meta?.rag?.contexts;
+  const source = meta?.source || meta?.tool;
+
+  if (source === "rag" && !align.classList.contains("justify-end")) {
+
+  const container = document.createElement("div");
+  container.className = "mt-3 w-full max-w-2xl space-y-2";
+
+  const makeToggle = (title) => {
+    const btn = document.createElement("button");
+    btn.className = `
+      flex items-center gap-2 text-xs px-3 py-1.5
+      bg-gray-100 hover:bg-gray-200 rounded-full
+      transition text-gray-700
+    `;
+    btn.innerHTML = `▶ ${title}`;
+
+    const panel = document.createElement("div");
+    panel.className = "hidden mt-2 space-y-3";
+
+    btn.onclick = () => {
+      panel.classList.toggle("hidden");
+      btn.innerHTML = panel.classList.contains("hidden") ? `▶ ${title}` : `▼ ${title}`;
+    };
+
+    return { btn, panel };
+  };
+
+  const card = (title, content) => `
+    <div class="bg-white/70 border border-gray-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[11px] uppercase text-gray-400 mb-2">${title}</div>
+      ${content}
+    </div>
+  `;
+
+  const bar = (label, value) => {
+    if (!value) value = 0;
+    return `
+      <div>
+        <div class="flex justify-between text-xs">
+          <span>${label}</span>
+          <span>${value.toFixed(2)}</span>
+        </div>
+        <div class="w-full bg-gray-200 h-1.5 rounded">
+          <div class="bg-indigo-500 h-1.5 rounded" style="width:${value * 100}%"></div>
+        </div>
+      </div>
+    `;
+  };
+
+  // 🔥 CONTEXTS
+  if (contexts) {
+    const { btn, panel } = makeToggle("Sources");
+
+    panel.innerHTML = contexts.map(c => `
+      <span class="px-2 py-1 bg-gray-100 rounded text-xs">
+        ${c.file}
+      </span>
+    `).join("");
+
+    container.appendChild(btn);
+    container.appendChild(panel);
+  }
+
+  // 🔥 RAGAS
+  if (ragas) {
+    const { btn, panel } = makeToggle("RAGAS");
+
+    panel.innerHTML = card("RAGAS",
+      bar("Faithfulness", ragas.faithfulness) +
+      bar("Answer Relevancy", ragas.answer_relevancy)
+    );
+
+    container.appendChild(btn);
+    container.appendChild(panel);
+  }
+
+  // 🔥 DEEPEVAL
+  if (deepeval) {
+    const { btn, panel } = makeToggle("DeepEval");
+
+    panel.innerHTML = card("DeepEval",
+      bar("Relevancy", deepeval["Answer Relevancy"]?.score) +
+      bar("Faithfulness", deepeval["Faithfulness"]?.score)
+    );
+
+    container.appendChild(btn);
+    container.appendChild(panel);
+  }
+
+  // 🔥 LLM JUDGE
+  if (llm_judge) {
+    const { btn, panel } = makeToggle("LLM Judge");
+
+    panel.innerHTML = card("LLM Judge",
+      bar("Answer Correctness", llm_judge.answer_correctness) +
+      bar("Answer Relevancy", llm_judge.answer_relevancy) +
+      bar("Answer Similarity", llm_judge.answer_similarity) +
+      bar("Context Precision", llm_judge.context_precision) +
+      bar("Context Recall", llm_judge.context_recall) +
+      bar("Faithfulness", llm_judge.faithfulness) +
+      bar("Overall Score", llm_judge.overall_score)
+    );
+
+    container.appendChild(btn);
+    container.appendChild(panel);
+  }
+
+  wrapper.appendChild(container);
+}
+
+  chat.appendChild(wrapper);
+  scrollToBottom();
+}
+
+async function sendMessage() {
+  const input = document.getElementById("input");
+  const question = input.value.trim();
+  if (!question) return;
+
+  addMessage("user", question);
+  input.value = "";
+
+  const loading = document.createElement("div");
+  loading.innerText = "Thinking...";
+  loading.className = "text-gray-400";
+  chat.appendChild(loading);
+
+  try {
+    const res = await fetch("/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, session_id: sessionId })
+    });
+
+    const data = await res.json();
+    chat.removeChild(loading);
+    if(data.status !== "ASK_USER"){
+      addMessage("assistant", data.answer, data);
+    }
+
+    // 🔥 HANDLE HITL
+if (data.status === "ASK_USER") {
+
+  // ❌ DO NOT show rag_answer here
+
+  const container = document.createElement("div");
+  container.className = "flex flex-col items-start max-w-2xl space-y-2";
+
+  container.innerHTML = `
+    <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-4 text-sm text-gray-700">
+      ⚠️ Confidence score is low (${data.score.toFixed(2)})
+      <br/>
+      Do you want me to search the web instead?
+    </div>
+
+    <div class="flex gap-2">
+      <button id="yesBtn"
+        class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg text-sm">
+        Yes (Use Web)
+      </button>
+
+      <button id="noBtn"
+        class="bg-gray-400 hover:bg-gray-500 text-white px-4 py-2 rounded-lg text-sm">
+        No (Use RAG)
+      </button>
+    </div>
+  `;
+
+  chat.appendChild(container);
+  scrollToBottom();
+
+  // ✅ YES → WEB
+  container.querySelector("#yesBtn").onclick = async () => {
+    const res = await fetch("/web-decision", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        session_id: data.session_id,
+        question: question,
+        use_web: true
+      })
+    });
+
+    const webData = await res.json();
+
+    container.remove();
+    addMessage("assistant", webData.answer);
+  };
+
+  // ✅ NO → NOW SHOW RAG
+  container.querySelector("#noBtn").onclick = async () => {
+    await fetch("/web-decision", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        session_id: data.session_id,
+        question: question,
+        use_web: false
+      })
+    });
+
+    container.remove();
+
+    // ✅ SHOW RAG ONLY HERE
+    addMessage("assistant", data.answer, data);
+  };
+
+}
+
+  } catch (err) {
+    chat.removeChild(loading);
+    addMessage("assistant", "Error: " + err.message);
+  }
+}
+
+async function loadHistory() {
+  const res = await fetch(`/history/${sessionId}`);
+  const messages = await res.json();
+  messages.forEach(msg => addMessage(msg.role, msg.content, msg));
+  scrollToBottom();
+}
+loadHistory();
+
+function newChat() {
+  sessionId = "session-" + Math.random().toString(36).substring(2, 10);
+  localStorage.setItem("session_id", sessionId);
+  chat.innerHTML = "";
+}
+
+let sessionOffset = 0;
+const sessionLimit = 10;
+let loadingSessions = false;
+
+async function loadSessions() {
+  if (loadingSessions) return;
+  loadingSessions = true;
+
+  const res = await fetch(`/sessions?limit=${sessionLimit}&offset=${sessionOffset}`);
+  const data = await res.json();
+  const container = document.getElementById("sessions");
+
+  data.forEach(s => {
+    const div = document.createElement("div");
+    div.className = "p-2 bg-gray-800 rounded cursor-pointer flex items-center gap-2 hover:bg-gray-700 truncate";
+
+    div.innerHTML = `
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-300 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h10M7 16h10" />
+      </svg>
+      <span class="truncate" title="${s.first_message}">${s.first_message}</span>
+    `;
+    div.onclick = () => loadChat(s.session_id);
+    container.appendChild(div);
+  });
+
+  sessionOffset += sessionLimit;
+  loadingSessions = false;
+}
+
+async function loadChat(id) {
+  sessionId = id;
+  localStorage.setItem("session_id", sessionId);
+  chat.innerHTML = "";
+
+  const res = await fetch(`/history/${id}`);
+  const messages = await res.json();
+  //messages.forEach(msg => addMessage(msg.role, msg.content));
+  messages.forEach(msg => addMessage(msg.role, msg.content, msg));
+}
+
+document.getElementById("sessions").addEventListener("scroll", () => {
+  const sidebar = document.getElementById("sessions");
+  if (sidebar.scrollTop + sidebar.clientHeight >= sidebar.scrollHeight - 10) {
+    loadSessions();
+  }
+});
+
+loadSessions();
+
+// Sidebar toggle
+const sidebar = document.querySelector('aside');
+document.getElementById('toggleSidebar').onclick = () => {
+  sidebar.classList.toggle('w-20');
+  sidebar.querySelectorAll('span, button').forEach(el => el.classList.toggle('hidden'));
+};
+
+function scrollToBottom() {
+  // wait for DOM to render
+  requestAnimationFrame(() => {
+    chat.scrollTop = chat.scrollHeight;
+  });
+}
+</script>
+
+</body>
+</html>
